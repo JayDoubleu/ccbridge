@@ -1,0 +1,8 @@
+[mcp_servers.claude_bridge]
+command = "ccbridge"
+args = [
+    "mcp",
+    "--harness",
+    "grok",
+]
+enabled = true

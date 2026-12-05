@@ -1,0 +1,7 @@
+{
+  "ccbridge": {
+    "SessionStart": [
+      {"type": "command", "command": "ccbridge hook agy", "timeout": 30}
+    ]
+  }
+}
