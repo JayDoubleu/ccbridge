@@ -25,6 +25,9 @@ Grok each reply with `send_message`, and Claude Code shows who answered. See
 > endorsed by Anthropic, OpenAI, GitHub, Google or xAI. It uses internal interfaces of these
 > tools that have no documentation (see [docs/PROTOCOL.md](docs/PROTOCOL.md)). An update of any
 > of these tools can break it at any time.
+>
+> Claude, Claude Code, Codex, Copilot, Antigravity, Gemini and Grok are trademarks of their
+> owners. ccbridge uses the names only to identify the tools that it works with.
 
 ## Requirements
 
@@ -251,6 +254,7 @@ ccbridge list                  # live local peers (Claude sessions and bridges)
 ccbridge bridges               # bridges that ccbridge started
 ccbridge send <to> <text> [--from <bridge>]
 ccbridge rename <old> <new>    # give a bridge a new peer name
+ccbridge --version
 ccbridge stop [<bridge>]       # stop one bridge, or all
 ```
 

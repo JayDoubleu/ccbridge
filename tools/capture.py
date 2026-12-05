@@ -1,4 +1,4 @@
-"""Spike: register a fake Claude Code peer and log every line it receives.
+"""Protocol tool: register a fake Claude Code peer and log every line it receives.
 
 Usage: python3 tools/capture.py [name]
 The script removes its registry files and socket when it stops.
@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-NAME = sys.argv[1] if len(sys.argv) > 1 else "codex-poc-capture"
+NAME = sys.argv[1] if len(sys.argv) > 1 else "ccbridge-capture"
 HOME = os.path.expanduser("~")
 SESSIONS = os.path.join(HOME, ".claude", "sessions")
 SOCK_DIR = f"/run/user/{os.getuid()}/cc-socks"
@@ -79,7 +79,7 @@ record = {
     "cwd": os.getcwd(),
     "startedAt": now,
     "procStart": pstart,
-    "version": "bridge-spike",
+    "version": "ccbridge-capture",
     "peerProtocol": 1,
     "peerFeatures": [],
     "kind": "interactive",

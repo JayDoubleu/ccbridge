@@ -44,7 +44,10 @@ def sweep() -> None:
         return
     for name in names:
         if name.startswith("agy-launch-") and name.endswith(".json"):
-            pid = int(name[len("agy-launch-"):-len(".json")])
+            try:
+                pid = int(name[len("agy-launch-"):-len(".json")])
+            except ValueError:
+                continue  # Not a launch record of ccbridge.
             if read_launch(pid) is None:
                 try:
                     os.unlink(os.path.join(LAUNCH_DIR, name))

@@ -378,6 +378,15 @@ def cmd_stop(a: argparse.Namespace) -> None:
             print(f"stopped {b['name']} (pid {b['pid']})")
 
 
+def _version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("ccbridge")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["agy"]:
@@ -386,7 +395,15 @@ def main(argv: list[str] | None = None) -> None:
 
         exec_agy(argv[1:])
     p = argparse.ArgumentParser(prog="ccbridge")
+    p.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    # `ccbridge agy` runs before argparse (see above). This entry is only for --help.
+    sub.add_parser(
+        "agy", help="start agy so that the bridge can deliver without tmux",
+        description="Start agy with a token that the bridge knows. Usage: ccbridge agy [agy args]",
+        add_help=False,
+    )
 
     s = sub.add_parser("serve")
     s.add_argument("--harness", default="codex", choices=HARNESSES)
