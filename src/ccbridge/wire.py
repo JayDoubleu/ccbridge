@@ -40,11 +40,21 @@ def _attr(value: str) -> str:
     return html.escape(value.replace("\n", " ").replace("\r", " "), quote=True)
 
 
+_TAG = re.compile(r"<(/?)(cross-session-message)", re.I)
+
+
+def _body(text: str) -> str:
+    # A body must not open or close the envelope. Without this, a message that contains
+    # "</cross-session-message>" ends the envelope early, and the receiver reads the rest
+    # as text that does not come from the sender. A backslash breaks the tag.
+    return _TAG.sub(r"<\1\\\2", text)
+
+
 def build_frame(from_addr: str, from_name: str, text: str) -> dict:
     content = (
         f'<cross-session-message from="{_attr(from_addr)}" '
         f'from-name="{_attr(from_name)}" from-mode="prompting">\n'
-        f"{text}\n</cross-session-message>"
+        f"{_body(text)}\n</cross-session-message>"
     )
     return {
         "msgV": 1,

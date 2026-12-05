@@ -23,13 +23,15 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
-const CCBRIDGE = process.env.CCBRIDGE_BIN || path.join(os.homedir(), ".local/bin/ccbridge");
+// Copilot can start extensions with a short PATH, so try the `uv tool install` location first.
+const UV_BIN = path.join(os.homedir(), ".local/bin/ccbridge");
+const CCBRIDGE = process.env.CCBRIDGE_BIN || (fs.existsSync(UV_BIN) ? UV_BIN : "ccbridge");
 const RUNTIME = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
 const STATE_DIR = path.join(RUNTIME, "ccbridge");
 const LOG = path.join(os.homedir(), ".local/state/ccbridge/copilot-extension.log");
 
-fs.mkdirSync(path.dirname(LOG), { recursive: true });
-const log = (...a) => fs.appendFileSync(LOG, `${new Date().toISOString()} [${process.pid}] ${a.join(" ")}\n`);
+fs.mkdirSync(path.dirname(LOG), { recursive: true, mode: 0o700 });
+const log = (...a) => fs.appendFileSync(LOG, `${new Date().toISOString()} [${process.pid}] ${a.join(" ")}\n`, { mode: 0o600 });
 process.on("uncaughtException", (e) => log("uncaught", e?.stack || e));
 
 let sockPath = null;
@@ -39,15 +41,17 @@ process.on("exit", cleanup);
 
 let sessionId = null;
 
-// Run `ccbridge call <tool> --harness copilot --thread <id> --args <json>` and return its output.
+// Run `ccbridge call <tool> --harness copilot --thread <id> --args -` and return its output.
+// The arguments go on stdin, so that message text is not in the process list.
 function call(tool, args) {
     return new Promise((resolve) => {
-        execFile(
+        const child = execFile(
             CCBRIDGE,
-            ["call", tool, "--harness", "copilot", "--thread", sessionId, "--args", JSON.stringify(args || {})],
+            ["call", tool, "--harness", "copilot", "--thread", sessionId, "--args", "-"],
             { timeout: 30000 },
             (err, stdout, stderr) => resolve(err ? `Error: ${(stderr || err.message).trim()}` : stdout.trim()),
         );
+        child.stdin.end(JSON.stringify(args || {}));
     });
 }
 
@@ -128,6 +132,7 @@ server.listen(sockPath, () => {
     const child = spawn(
         CCBRIDGE,
         ["serve", "--harness", "copilot", "--thread", sessionId, "--cwd", cwd,
+         ...(process.env.CCBRIDGE_NAME ? ["--name", process.env.CCBRIDGE_NAME] : []),
          "--adapter", "socket", "--inject-socket", sockPath, "--watch-pid", String(process.pid)],
         { detached: true, stdio: "ignore", cwd },
     );

@@ -7,15 +7,21 @@ which a hook can read from the TMUX_PANE environment variable.
 The adapter uses bracketed paste, so a message with several lines arrives as one
 input. Then it presses Enter to submit it. If the TUI is busy, the result depends
 on the harness: most TUIs queue the input, some insert it into the prompt box.
+
+Safety: the adapter types into the pane. So before each paste it checks that the
+harness process still exists (same PID and start time) and is the foreground process
+group of its terminal. If the harness has exited and a shell has the terminal, the
+message is not delivered. The adapter cannot see a dialog inside the TUI: if an
+approval dialog is open, Enter can select its default option.
 """
 
 from __future__ import annotations
 
-import os
 import subprocess
 import time
 import uuid
 
+from ..registry import proc_start
 from ..wire import Inbound
 from .base import Adapter, format_inbound
 
@@ -35,12 +41,27 @@ class TmuxAdapter(Adapter):
     ):
         if not pane:
             raise SystemExit("tmux adapter needs --pane")
+        if not watch_pid:
+            raise SystemExit("tmux adapter needs the harness process (--watch-pid)")
         self.pane = pane
         self.watch_pid = watch_pid
+        self.watch_start = proc_start(watch_pid)
         self.submit_key = submit_key
         self.submit_delay = submit_delay
 
+    def _harness_in_foreground(self) -> bool:
+        try:
+            with open(f"/proc/{self.watch_pid}/stat") as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+        except OSError:
+            return False
+        # Fields after the name: state ppid pgrp session tty_nr tpgid ... starttime is [19].
+        pgrp, tpgid = int(fields[2]), int(fields[5])
+        return fields[19] == self.watch_start and tpgid == pgrp
+
     def deliver(self, msg: Inbound) -> None:
+        if not self._harness_in_foreground():
+            raise RuntimeError("the harness is not in the foreground of its terminal; not pasting")
         self.paste(format_inbound(msg))
 
     def paste(self, text: str) -> None:
@@ -57,12 +78,7 @@ class TmuxAdapter(Adapter):
             raise RuntimeError(f"tmux send-keys failed: {res.stderr.strip()}")
 
     def is_alive(self) -> bool:
-        if self.watch_pid is not None:
-            try:
-                os.kill(self.watch_pid, 0)
-            except ProcessLookupError:
-                return False
-            except PermissionError:
-                pass
+        if proc_start(self.watch_pid) != self.watch_start:
+            return False
         res = _tmux("display-message", "-p", "-t", self.pane, "#{pane_id}")
         return res.returncode == 0 and res.stdout.strip() == self.pane

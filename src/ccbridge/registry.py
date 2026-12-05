@@ -168,6 +168,12 @@ class Registration:
         self.record.update(status=status, updatedAt=now, statusUpdatedAt=now)
         _write_private(self.json_path, json.dumps(self.record), 0o644)
 
+    def rename(self, name: str) -> None:
+        now = int(time.time() * 1000)
+        self.name = name
+        self.record.update(name=name, nameSource="user", nameSince=now, updatedAt=now)
+        _write_private(self.json_path, json.dumps(self.record), 0o644)
+
     def remove(self) -> None:
         for path in (self.json_path, self.key_path, self.socket_path):
             try:

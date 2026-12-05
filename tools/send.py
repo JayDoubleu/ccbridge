@@ -1,6 +1,6 @@
 """Spike: send one cross-session message to a Claude Code session.
 
-Usage: python3 spike/send.py <target-name> <from-socket> <from-name> <text>
+Usage: python3 tools/send.py <target-name> <from-socket> <from-name> <text>
 """
 
 import glob

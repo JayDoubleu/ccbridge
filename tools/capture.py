@@ -1,6 +1,6 @@
 """Spike: register a fake Claude Code peer and log every line it receives.
 
-Usage: python3 spike/capture.py [name]
+Usage: python3 tools/capture.py [name]
 The script removes its registry files and socket when it stops.
 """
 

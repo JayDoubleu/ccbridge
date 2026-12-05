@@ -21,12 +21,17 @@ REPLY_HINT = (
 )
 
 
+def reply_address(msg: Inbound) -> str:
+    """The address for a reply. The socket address is exact; two sessions can share a name."""
+    return msg.from_addr if msg.from_addr.startswith("uds:") else msg.from_name
+
+
 def format_inbound(msg: Inbound) -> str:
     """The text that the harness model sees for one inbound message."""
     return (
         f"[Message from Claude Code session {msg.from_name!r}]\n"
         f"{msg.text}\n\n"
-        f"[{REPLY_HINT.format(to=msg.from_name)}]"
+        f"[{REPLY_HINT.format(to=reply_address(msg))}]"
     )
 
 

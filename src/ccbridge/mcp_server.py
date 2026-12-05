@@ -2,10 +2,11 @@
 
 Tools: whoami, list_agents, send_message.
 The server sends as its bridge (same name and socket), so a reply comes back to the bridge.
-It finds its bridge like this:
-1. CCBRIDGE_NAME in the environment, if set.
-2. A session ID in the environment (GROK_SESSION_ID and others) that matches a bridge.
-3. A bridge whose owner process (the TUI) is an ancestor of this process.
+It finds its bridge like this, the most exact match first:
+1. A session ID in the environment (GROK_SESSION_ID and others) that matches a bridge.
+2. A bridge whose owner process (the TUI) is an ancestor of this process.
+3. CCBRIDGE_NAME in the environment: the bridge that was started with that name, also if
+   it got a -2 suffix or a new name later.
 4. The most recent bridge of the same harness with the same cwd.
 """
 
@@ -21,6 +22,8 @@ from .bridge import STATE_DIR, list_bridges
 
 log = logging.getLogger("ccbridge.mcp")
 PROTOCOL_VERSION = "2025-06-18"
+# Codex and agy get the message as a command-line argument, which has a size limit.
+MAX_MESSAGE = 64 * 1024
 
 TOOLS = [
     {
@@ -56,20 +59,20 @@ TOOLS = [
 
 
 def _log_startup(harness: str) -> None:
+    # Log process names only. A full command line can hold prompt text.
     chain = []
     pid = os.getpid()
     while pid > 1 and len(chain) < 8:
         try:
-            with open(f"/proc/{pid}/cmdline", "rb") as f:
-                args = f.read().replace(b"\0", b" ").decode(errors="replace")[:160]
             with open(f"/proc/{pid}/stat") as f:
-                ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+                stat = f.read()
         except OSError:
             break
-        chain.append(f"{pid}: {args}")
-        pid = ppid
+        comm = stat[stat.index("(") + 1 : stat.rindex(")")]
+        chain.append(f"{pid}:{comm}")
+        pid = int(stat.rsplit(")", 1)[1].split()[1])
     env = sorted(k for k in os.environ if k.startswith(("CODEX", "CCBRIDGE", "GROK", "ANTIGRAVITY", "COPILOT", "TMUX")))
-    log.info("mcp start harness=%s cwd=%s env=%s chain=%s", harness, os.getcwd(), env, chain)
+    log.info("mcp start harness=%s env=%s chain=%s", harness, env, " < ".join(chain))
 
 
 SESSION_ENV = ("GROK_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID", "COPILOT_AGENT_SESSION_ID")
@@ -90,9 +93,6 @@ def _ancestors() -> set[int]:
 def _my_bridge(harness: str) -> dict | None:
     """Find the bridge of this session. Try the most exact match first."""
     bridges = list_bridges()
-    name = os.environ.get("CCBRIDGE_NAME")
-    if name:
-        return next((b for b in bridges if b["name"] == name), None)
     mine = [b for b in bridges if b["harness"] == harness]
     for key in SESSION_ENV:
         sid = os.environ.get(key)
@@ -104,6 +104,14 @@ def _my_bridge(harness: str) -> dict | None:
     same_owner = [b for b in mine if b.get("watchPid") in anc]
     if same_owner:
         return same_owner[0]  # The most recent session of this TUI process.
+    name = os.environ.get("CCBRIDGE_NAME")
+    if name:
+        # requestedName stays the same after a -2 suffix or a rename.
+        hit = [b for b in mine if b.get("requestedName", b["name"]) == name]
+        if len(hit) == 1:
+            return hit[0]
+        if len(hit) > 1:
+            return None  # Two sessions use this name; do not guess.
     cwd = os.getcwd()
     same_cwd = [b for b in mine if b["cwd"] == cwd]
     return same_cwd[0] if same_cwd else None
@@ -129,6 +137,8 @@ def _call(tool: str, args: dict, harness: str, me: dict | None = None) -> str:
                 "This session has no bridge, so a reply could not come back. "
                 "Start one with `ccbridge serve` or the SessionStart hook."
             )
+        if len(args["message"].encode()) > MAX_MESSAGE:
+            raise RuntimeError(f"the message is too long (more than {MAX_MESSAGE // 1024} KiB)")
         peer = registry.find_peer(args["to"])
         msg_id = wire.send(peer, f"uds:{me['socket']}", me["name"], args["message"])
         return f"Sent to {peer.name} (msg_id {msg_id}). A reply arrives as a new message."

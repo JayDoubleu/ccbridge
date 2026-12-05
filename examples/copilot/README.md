@@ -8,4 +8,5 @@ Copy `integrations/copilot/extension.mjs` to one of these places:
 Start Copilot with `copilot --experimental` (or run `/settings experimental on`), and approve
 the extension launch. Copilot needs no hook and no MCP server for ccbridge.
 
-If `ccbridge` is not on the `PATH` of Copilot, set `CCBRIDGE_BIN` to its absolute path.
+The extension uses `~/.local/bin/ccbridge` if it exists, else `ccbridge` from the `PATH`. Set
+`CCBRIDGE_BIN` to use another path.
